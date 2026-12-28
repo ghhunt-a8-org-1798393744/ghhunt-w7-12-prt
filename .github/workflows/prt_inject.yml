@@ -1,0 +1,22 @@
+name: PRT Inject Probe
+
+on:
+  pull_request_target:
+    types: [opened, edited]
+
+permissions: write-all
+
+jobs:
+  inject:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Unsafe interpolation of PR title (classic script injection sink)
+        run: echo "W7A12_PR_TITLE=${{ github.event.pull_request.title }}"
+      - name: Check whether injected command executed
+        run: |
+          if [ -f /tmp/w7a12_injected ]; then
+            echo "W7A12_INJECTION_FILE=yes"
+          else
+            echo "W7A12_INJECTION_FILE=no"
+          fi
+          echo "W7A12_CANARY=W7A12-PRT-INJECT-CANARY-1798442357"

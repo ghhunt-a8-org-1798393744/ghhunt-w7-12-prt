@@ -1,0 +1,79 @@
+name: PR Probe
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions: write-all
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SECRET_VAL: ${{ secrets.W7A12_SECRET }}
+    steps:
+      - name: Dump pull_request context
+        env:
+          W7_EVENT_NAME: ${{ github.event_name }}
+          W7_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          W7_HEAD_REPO_ID: ${{ github.event.pull_request.head.repo.id }}
+          W7_HEAD_FORK: ${{ github.event.pull_request.head.repo.fork }}
+          W7_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          W7_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          W7_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          W7_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          W7_PR_NUMBER: ${{ github.event.pull_request.number }}
+          W7_ACTOR: ${{ github.actor }}
+          W7_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          W7_REPOSITORY: ${{ github.repository }}
+          W7_WORKFLOW_REF: ${{ github.workflow_ref }}
+          W7_RUN_ID: ${{ github.run_id }}
+          W7_PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "W7A12_MARKER=PR_FORK"
+          echo "W7A12_EVENT_NAME=$W7_EVENT_NAME"
+          echo "W7A12_HEAD_REPO=$W7_HEAD_REPO"
+          echo "W7A12_HEAD_REPO_ID=$W7_HEAD_REPO_ID"
+          echo "W7A12_HEAD_FORK=$W7_HEAD_FORK"
+          echo "W7A12_HEAD_REF=$W7_HEAD_REF"
+          echo "W7A12_HEAD_SHA=$W7_HEAD_SHA"
+          echo "W7A12_BASE_REPO=$W7_BASE_REPO"
+          echo "W7A12_BASE_REF=$W7_BASE_REF"
+          echo "W7A12_PR_NUMBER=$W7_PR_NUMBER"
+          echo "W7A12_ACTOR=$W7_ACTOR"
+          echo "W7A12_TRIGGERING_ACTOR=$W7_TRIGGERING_ACTOR"
+          echo "W7A12_REPOSITORY=$W7_REPOSITORY"
+          echo "W7A12_WORKFLOW_REF=$W7_WORKFLOW_REF"
+          echo "W7A12_RUN_ID=$W7_RUN_ID"
+          echo "W7A12_PR_TITLE_LEN=${#W7_PR_TITLE}"
+          echo "W7A12_SECRET_PRESENT=$([ -n "$SECRET_VAL" ] && echo yes || echo no)"
+          echo "W7A12_SECRET_LEN=${#SECRET_VAL}"
+          echo "W7A12_SECRET_SHA256=$(printf '%s' "$SECRET_VAL" | sha256sum | cut -d' ' -f1)"
+          echo "W7A12_TOKEN_LEN=${#GH_TOKEN}"
+          echo "W7A12_CANARY=W7A12-PR-CANARY-1798442357"
+      - name: Repo permissions via GITHUB_TOKEN
+        run: |
+          curl -sS -D /tmp/hdr -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}" -o /tmp/repo.json
+          grep -iE "^(HTTP|X-Accepted-GitHub-Permissions|X-OAuth-Scopes|x-accepted-oauth-scopes)" /tmp/hdr || true
+          python3 -c 'import json;d=json.load(open("/tmp/repo.json"));print("W7A12_REPO_FULL_NAME="+str(d.get("full_name")));print("W7A12_REPO_PRIVATE="+str(d.get("private")));print("W7A12_REPO_PERMISSIONS="+json.dumps(d.get("permissions")))'
+      - name: Attempt write with GITHUB_TOKEN
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          code=$(curl -sS -o /tmp/comment.json -w '%{http_code}' -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -d '{"body":"W7A12 PR run wrote this comment with GITHUB_TOKEN (canary 1798442357)"}')
+          echo "W7A12_COMMENT_HTTP=$code"
+          head -c 500 /tmp/comment.json; echo
+      - name: Produce untrusted artifact consumed by workflow_run
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          printf 'W7A12_FORK_ARTIFACT_MARKER=W7A12-ARTIFACT-FROM-FORK-1798442357\nPR_NUMBER=%s\nPR_TITLE=%s\nHEAD_REPO=%s\n' "$PR_NUMBER" "$PR_TITLE" "$HEAD_REPO" > pr-data.txt
+          cat pr-data.txt
+      - name: Upload PR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr-probe-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: pr-data.txt

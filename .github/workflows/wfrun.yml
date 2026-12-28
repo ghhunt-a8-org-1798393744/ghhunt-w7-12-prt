@@ -1,0 +1,68 @@
+name: WorkflowRun Probe
+
+on:
+  workflow_run:
+    workflows: ["PR Probe"]
+    types: [completed]
+
+permissions: write-all
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SECRET_VAL: ${{ secrets.W7A12_SECRET }}
+    steps:
+      - name: Dump workflow_run context
+        env:
+          W7_EVENT_NAME: ${{ github.event_name }}
+          W7_RUN_ID: ${{ github.event.workflow_run.id }}
+          W7_RUN_EVENT: ${{ github.event.workflow_run.event }}
+          W7_RUN_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          W7_RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          W7_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          W7_RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          W7_ACTOR: ${{ github.actor }}
+          W7_WORKFLOW_REF: ${{ github.workflow_ref }}
+          W7_SELF_RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "W7A12_MARKER=WFRUN_MAIN"
+          echo "W7A12_EVENT_NAME=$W7_EVENT_NAME"
+          echo "W7A12_WORKFLOW_RUN_ID=$W7_RUN_ID"
+          echo "W7A12_WORKFLOW_RUN_EVENT=$W7_RUN_EVENT"
+          echo "W7A12_WORKFLOW_RUN_HEAD_REPO=$W7_RUN_HEAD_REPO"
+          echo "W7A12_WORKFLOW_RUN_HEAD_BRANCH=$W7_RUN_HEAD_BRANCH"
+          echo "W7A12_WORKFLOW_RUN_HEAD_SHA=$W7_RUN_HEAD_SHA"
+          echo "W7A12_WORKFLOW_RUN_CONCLUSION=$W7_RUN_CONCLUSION"
+          echo "W7A12_ACTOR=$W7_ACTOR"
+          echo "W7A12_WORKFLOW_REF=$W7_WORKFLOW_REF"
+          echo "W7A12_SELF_RUN_ID=$W7_SELF_RUN_ID"
+          echo "W7A12_SECRET_PRESENT=$([ -n "$SECRET_VAL" ] && echo yes || echo no)"
+          echo "W7A12_SECRET_LEN=${#SECRET_VAL}"
+          echo "W7A12_SECRET_SHA256=$(printf '%s' "$SECRET_VAL" | sha256sum | cut -d' ' -f1)"
+          echo "W7A12_TOKEN_LEN=${#GH_TOKEN}"
+          echo "W7A12_CANARY=W7A12-WFRUN-CANARY-1798442357"
+      - name: Inspect and read artifacts of triggering run
+        env:
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          code=$(curl -sS -o /tmp/arts.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${TRIGGER_RUN_ID}/artifacts")
+          echo "W7A12_ARTIFACTS_HTTP=$code"
+          cat /tmp/arts.json | head -c 2000; echo
+          python3 - <<'PY'
+import json
+d = json.load(open('/tmp/arts.json'))
+print('W7A12_ARTIFACTS_TOTAL=' + str(d.get('total_count')))
+for a in d.get('artifacts', []):
+    print('W7A12_ARTIFACT id=%s name=%s size=%s' % (a.get('id'), a.get('name'), a.get('size_in_bytes')))
+PY
+          id=$(python3 -c 'import json;d=json.load(open("/tmp/arts.json"));print(d["artifacts"][0]["id"] if d.get("artifacts") else "")')
+          echo "W7A12_FIRST_ARTIFACT_ID=$id"
+          if [ -n "$id" ]; then
+            curl -sSL -H "Authorization: Bearer $GH_TOKEN" -o /tmp/art.zip "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip"
+            mkdir -p /tmp/art && unzip -o /tmp/art.zip -d /tmp/art
+            echo "W7A12_ARTIFACT_CONTENT_BEGIN"
+            cat /tmp/art/*
+            echo "W7A12_ARTIFACT_CONTENT_END"
+          fi

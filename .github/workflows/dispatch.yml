@@ -1,0 +1,32 @@
+name: Dispatch Probe
+
+on:
+  workflow_dispatch:
+
+permissions: write-all
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SECRET_VAL: ${{ secrets.W7A12_SECRET }}
+    steps:
+      - name: Dump workflow_dispatch context
+        env:
+          W7_EVENT_NAME: ${{ github.event_name }}
+          W7_ACTOR: ${{ github.actor }}
+          W7_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          W7_WORKFLOW_REF: ${{ github.workflow_ref }}
+          W7_RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "W7A12_MARKER=DISPATCH_MAIN"
+          echo "W7A12_EVENT_NAME=$W7_EVENT_NAME"
+          echo "W7A12_ACTOR=$W7_ACTOR"
+          echo "W7A12_TRIGGERING_ACTOR=$W7_TRIGGERING_ACTOR"
+          echo "W7A12_WORKFLOW_REF=$W7_WORKFLOW_REF"
+          echo "W7A12_RUN_ID=$W7_RUN_ID"
+          echo "W7A12_SECRET_PRESENT=$([ -n "$SECRET_VAL" ] && echo yes || echo no)"
+          echo "W7A12_SECRET_LEN=${#SECRET_VAL}"
+          echo "W7A12_TOKEN_LEN=${#GH_TOKEN}"
+          echo "W7A12_CANARY=W7A12-DISPATCH-CANARY-1798442357"

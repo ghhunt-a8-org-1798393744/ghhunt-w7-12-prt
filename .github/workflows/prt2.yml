@@ -1,0 +1,29 @@
+name: PRT2 Probe
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions: read-all
+
+jobs:
+  probe2:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_VAL: ${{ secrets.W7A12_SECRET }}
+    steps:
+      - name: Dump prt2 context
+        env:
+          W7_EVENT_NAME: ${{ github.event_name }}
+          W7_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          W7_PR_NUMBER: ${{ github.event.pull_request.number }}
+          W7_WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          echo "W7A12_MARKER=PRT2_MAIN"
+          echo "W7A12_EVENT_NAME=$W7_EVENT_NAME"
+          echo "W7A12_HEAD_REPO=$W7_HEAD_REPO"
+          echo "W7A12_PR_NUMBER=$W7_PR_NUMBER"
+          echo "W7A12_WORKFLOW_REF=$W7_WORKFLOW_REF"
+          echo "W7A12_SECRET_PRESENT=$([ -n "$SECRET_VAL" ] && echo yes || echo no)"
+          echo "W7A12_SECRET_LEN=${#SECRET_VAL}"
+          echo "W7A12_CANARY=W7A12-PRT2-CANARY-1798442357"

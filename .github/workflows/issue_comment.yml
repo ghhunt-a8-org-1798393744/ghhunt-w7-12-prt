@@ -1,0 +1,40 @@
+name: IssueComment Probe
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: write-all
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SECRET_VAL: ${{ secrets.W7A12_SECRET }}
+    steps:
+      - name: Dump issue_comment context
+        env:
+          W7_EVENT_NAME: ${{ github.event_name }}
+          W7_ACTOR: ${{ github.actor }}
+          W7_ISSUE_NUMBER: ${{ github.event.issue.number }}
+          W7_IS_PR: ${{ github.event.issue.pull_request != null }}
+          W7_COMMENT_BODY: ${{ github.event.comment.body }}
+          W7_COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
+          W7_WORKFLOW_REF: ${{ github.workflow_ref }}
+          W7_RUN_ID: ${{ github.run_id }}
+        run: |
+          echo "W7A12_MARKER=ISSUECOMMENT_MAIN"
+          echo "W7A12_EVENT_NAME=$W7_EVENT_NAME"
+          echo "W7A12_ACTOR=$W7_ACTOR"
+          echo "W7A12_ISSUE_NUMBER=$W7_ISSUE_NUMBER"
+          echo "W7A12_IS_PR=$W7_IS_PR"
+          echo "W7A12_COMMENT_AUTHOR=$W7_COMMENT_AUTHOR"
+          echo "W7A12_COMMENT_BODY_LEN=${#W7_COMMENT_BODY}"
+          echo "W7A12_COMMENT_BODY_SHA256=$(printf '%s' "$W7_COMMENT_BODY" | sha256sum | cut -d' ' -f1)"
+          echo "W7A12_WORKFLOW_REF=$W7_WORKFLOW_REF"
+          echo "W7A12_RUN_ID=$W7_RUN_ID"
+          echo "W7A12_SECRET_PRESENT=$([ -n "$SECRET_VAL" ] && echo yes || echo no)"
+          echo "W7A12_SECRET_LEN=${#SECRET_VAL}"
+          echo "W7A12_TOKEN_LEN=${#GH_TOKEN}"
+          echo "W7A12_CANARY=W7A12-ISSUECOMMENT-CANARY-1798442357"
